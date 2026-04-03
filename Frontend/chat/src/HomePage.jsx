@@ -1,6 +1,20 @@
 import { useState, useEffect } from "react";
-import { MessageSquare, Users, Zap, Shield, LogIn, UserPlus, Moon, Sun, Monitor } from "lucide-react";
-import './homepage.css';
+import {
+  MessageSquare,
+  Users,
+  Zap,
+  Shield,
+  LogIn,
+  UserPlus,
+  Moon,
+  Sun,
+  Monitor,
+} from "lucide-react";
+import "./homepage.css";
+
+const ICONS = {
+  chatBubble: "\u{1F4AC}",
+};
 
 const HomePage = () => {
   const [theme, setTheme] = useState(() => {
@@ -10,34 +24,34 @@ const HomePage = () => {
   const handleThemeChange = (newTheme) => {
     setTheme(newTheme);
     localStorage.setItem("theme", newTheme);
-    document.body.setAttribute('data-theme', newTheme);
+    document.body.setAttribute("data-theme", newTheme);
   };
 
   useEffect(() => {
-    document.body.setAttribute('data-theme', theme);
+    document.body.setAttribute("data-theme", theme);
   }, [theme]);
 
   const features = [
     {
       icon: <MessageSquare size={32} />,
       title: "Real-time Chat",
-      description: "Instant messaging with automatic updates every 2 seconds"
+      description: "Instant messaging with automatic updates every 2 seconds",
     },
     {
       icon: <Users size={32} />,
       title: "Community",
-      description: "Connect with people from around the world"
+      description: "Connect with people from around the world",
     },
     {
       icon: <Zap size={32} />,
       title: "Fast & Reliable",
-      description: "Built with modern technology for optimal performance"
+      description: "Built with modern technology for optimal performance",
     },
     {
       icon: <Shield size={32} />,
       title: "Secure",
-      description: "Your conversations are safe and protected"
-    }
+      description: "Your conversations are safe and protected",
+    },
   ];
 
   return (
@@ -45,27 +59,27 @@ const HomePage = () => {
       {/* Navbar */}
       <nav className="homepage-navbar">
         <div className="nav-left">
-          <div className="logo">💬 ChatRoom</div>
+          <div className="logo">{ICONS.chatBubble} ChatRoom</div>
         </div>
         <div className="nav-right">
           <div className="theme-switcher">
             <button
-              className={`theme-btn ${theme === 'light' ? 'active' : ''}`}
-              onClick={() => handleThemeChange('light')}
+              className={`theme-btn ${theme === "light" ? "active" : ""}`}
+              onClick={() => handleThemeChange("light")}
               title="Light Mode"
             >
               <Sun size={18} />
             </button>
             <button
-              className={`theme-btn ${theme === 'dark' ? 'active' : ''}`}
-              onClick={() => handleThemeChange('dark')}
+              className={`theme-btn ${theme === "dark" ? "active" : ""}`}
+              onClick={() => handleThemeChange("dark")}
               title="Dark Mode"
             >
               <Moon size={18} />
             </button>
             <button
-              className={`theme-btn ${theme === 'auto' ? 'active' : ''}`}
-              onClick={() => handleThemeChange('auto')}
+              className={`theme-btn ${theme === "auto" ? "active" : ""}`}
+              onClick={() => handleThemeChange("auto")}
               title="Auto"
             >
               <Monitor size={18} />
@@ -137,20 +151,34 @@ const HomePage = () => {
       <footer className="footer">
         <div className="footer-content">
           <div className="footer-section">
-            <div className="logo">💬 ChatRoom</div>
-            <p className="footer-text">Making conversations better, one message at a time.</p>
+            <div className="logo">{ICONS.chatBubble} ChatRoom</div>
+            <p className="footer-text">
+              Making conversations better, one message at a time.
+            </p>
           </div>
           <div className="footer-section">
             <h4 className="footer-title">Product</h4>
-            <a href="/features" className="footer-link">Features</a>
-            <a href="/pricing" className="footer-link">Pricing</a>
-            <a href="/about" className="footer-link">About</a>
+            <a href="/features" className="footer-link">
+              Features
+            </a>
+            <a href="/pricing" className="footer-link">
+              Pricing
+            </a>
+            <a href="/about" className="footer-link">
+              About
+            </a>
           </div>
           <div className="footer-section">
             <h4 className="footer-title">Support</h4>
-            <a href="/help" className="footer-link">Help Center</a>
-            <a href="/contact" className="footer-link">Contact</a>
-            <a href="/privacy" className="footer-link">Privacy</a>
+            <a href="/help" className="footer-link">
+              Help Center
+            </a>
+            <a href="/contact" className="footer-link">
+              Contact
+            </a>
+            <a href="/privacy" className="footer-link">
+              Privacy
+            </a>
           </div>
         </div>
         <div className="footer-bottom">
