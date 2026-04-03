@@ -1,13 +1,33 @@
 import { useEffect, useState, useRef } from "react";
-import { useNavigate } from 'react-router-dom'
-import io from 'socket.io-client';
+import { useNavigate } from "react-router-dom";
+import io from "socket.io-client";
 import {
-  User, Settings, Send, Edit, Bell, LogOut, Home,
-  Moon, Sun, Monitor, Paperclip, Volume2, VolumeX,
-  ArrowDown, Smile, Type, Minimize2
+  User,
+  Settings,
+  Send,
+  Edit,
+  Bell,
+  LogOut,
+  Home,
+  Moon,
+  Sun,
+  Monitor,
+  Paperclip,
+  Volume2,
+  VolumeX,
+  ArrowDown,
+  Smile,
+  Type,
+  Minimize2,
 } from "lucide-react";
 import { useAuth } from "./useAuth.jsx";
-import './chat.css';
+import "./chat.css";
+
+const ICONS = {
+  users: "\u{1F465}",
+  messages: "\u{1F4AC}",
+  attachment: "\u{1F4CE}",
+};
 
 const Chat = () => {
   const navigate = useNavigate();
@@ -28,8 +48,9 @@ const Chat = () => {
     const saved = sessionStorage.getItem("notifications");
     return saved !== null ? JSON.parse(saved) : true;
   });
-  const [theme, setTheme] = useState(() => sessionStorage.getItem("theme") || "dark");
-
+  const [theme, setTheme] = useState(
+    () => sessionStorage.getItem("theme") || "dark",
+  );
 
   const [soundEnabled, setSoundEnabled] = useState(() => {
     const saved = sessionStorage.getItem("soundEnabled");
@@ -57,46 +78,46 @@ const Chat = () => {
 
   const fetchMessages = async () => {
     try {
-      const response = await fetch('https://brochat2.onrender.com/messages', {
+      const response = await fetch("https://brochat2.onrender.com/messages", {
         headers: {
-          'Authorization': `Bearer ${sessionStorage.getItem("token")}`
-        }
+          Authorization: `Bearer ${sessionStorage.getItem("token")}`,
+        },
       });
       const data = await response.json();
       setMessages(data);
     } catch (error) {
-      console.error('Error fetching messages:', error);
+      console.error("Error fetching messages:", error);
     }
   };
 
   const fetchCurrentUser = async () => {
     try {
-      const response = await fetch('https://brochat2.onrender.com/me', {
+      const response = await fetch("https://brochat2.onrender.com/me", {
         headers: {
-          'Authorization': `Bearer ${sessionStorage.getItem("token")}`
-        }
+          Authorization: `Bearer ${sessionStorage.getItem("token")}`,
+        },
       });
       const userData = await response.json();
       setUser(userData.username);
       setCurrentUser(userData);
       setCurrentUserId(userData.id);
     } catch (error) {
-      console.error('Error fetching current user:', error);
+      console.error("Error fetching current user:", error);
     }
   };
 
   const markMessagesAsSeen = async (messageIds) => {
     try {
-      await fetch('https://brochat2.onrender.com/messages/mark-seen', {
-        method: 'POST',
+      await fetch("https://brochat2.onrender.com/messages/mark-seen", {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${sessionStorage.getItem("token")}`
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${sessionStorage.getItem("token")}`,
         },
-        body: JSON.stringify({ messageIds })
+        body: JSON.stringify({ messageIds }),
       });
     } catch (error) {
-      console.error('Error marking messages as seen:', error);
+      console.error("Error marking messages as seen:", error);
     }
   };
 
@@ -104,48 +125,51 @@ const Chat = () => {
     try {
       // Validate file size (max 5MB)
       if (file.size > 5 * 1024 * 1024) {
-        alert('File size must be less than 5MB');
+        alert("File size must be less than 5MB");
         return;
       }
 
       // Validate file type
-      if (!file.type.startsWith('image/')) {
-        alert('Please select an image file');
+      if (!file.type.startsWith("image/")) {
+        alert("Please select an image file");
         return;
       }
 
       const formData = new FormData();
-      formData.append('profilePicture', file);
+      formData.append("profilePicture", file);
 
-      console.log('Uploading profile picture...', {
+      console.log("Uploading profile picture...", {
         fileName: file.name,
         fileSize: file.size,
-        fileType: file.type
+        fileType: file.type,
       });
 
-      const response = await fetch('https://brochat2.onrender.com/profile-picture', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${sessionStorage.getItem("token")}`
+      const response = await fetch(
+        "https://brochat2.onrender.com/profile-picture",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${sessionStorage.getItem("token")}`,
+          },
+          body: formData,
         },
-        body: formData
-      });
+      );
 
-      console.log('Response status:', response.status);
+      console.log("Response status:", response.status);
       const data = await response.json();
-      console.log('Response data:', data);
+      console.log("Response data:", data);
 
       if (response.ok) {
         setCurrentUser(data.user);
         fetchMessages(); // Refresh messages to update profile pictures
-        alert('Profile picture updated successfully!');
+        alert("Profile picture updated successfully!");
       } else {
-        console.error('Upload failed:', data);
-        alert(data.error || 'Failed to upload profile picture');
+        console.error("Upload failed:", data);
+        alert(data.error || "Failed to upload profile picture");
       }
     } catch (error) {
-      console.error('Error uploading profile picture:', error);
-      alert('Network error. Please check your connection and try again.');
+      console.error("Error uploading profile picture:", error);
+      alert("Network error. Please check your connection and try again.");
     }
   };
   const sendMessage = async () => {
@@ -156,28 +180,25 @@ const Chat = () => {
       formData.append("message", message);
       if (file) formData.append("file", file);
 
-      await fetch('https://brochat2.onrender.com/messages', {
-        method: 'POST',
+      await fetch("https://brochat2.onrender.com/messages", {
+        method: "POST",
         headers: {
-          'Authorization': `Bearer ${sessionStorage.getItem("token")}`
+          Authorization: `Bearer ${sessionStorage.getItem("token")}`,
         },
         body: formData,
       });
-      setMessage('');
+      setMessage("");
       setFile(null);
-
     } catch (error) {
-      console.error('Error sending message:', error);
+      console.error("Error sending message:", error);
     }
   };
   const handleKeyPress = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       sendMessage();
     }
   };
-
-
 
   const handleLogout = () => {
     logout(navigate);
@@ -186,7 +207,7 @@ const Chat = () => {
   const handleThemeChange = (newTheme) => {
     setTheme(newTheme);
     sessionStorage.setItem("theme", newTheme);
-    document.body.setAttribute('data-theme', newTheme);
+    document.body.setAttribute("data-theme", newTheme);
   };
 
   const handleNotificationToggle = (value) => {
@@ -212,89 +233,90 @@ const Chat = () => {
   const handleFontSizeChange = (size) => {
     setFontSize(size);
     sessionStorage.setItem("fontSize", size);
-    document.body.setAttribute('data-font-size', size);
+    document.body.setAttribute("data-font-size", size);
   };
 
   const handleCompactModeToggle = (value) => {
     setCompactMode(value);
     sessionStorage.setItem("compactMode", JSON.stringify(value));
-    document.body.classList.toggle('compact-mode', value);
+    document.body.classList.toggle("compact-mode", value);
   };
 
   useEffect(() => {
-    document.body.setAttribute('data-theme', theme);
+    document.body.setAttribute("data-theme", theme);
   }, [theme]);
 
   useEffect(() => {
-    document.body.setAttribute('data-font-size', fontSize);
+    document.body.setAttribute("data-font-size", fontSize);
   }, [fontSize]);
 
   useEffect(() => {
-    document.body.classList.toggle('compact-mode', compactMode);
+    document.body.classList.toggle("compact-mode", compactMode);
   }, [compactMode]);
 
   useEffect(() => {
     fetchCurrentUser();
     fetchMessages();
 
+    socketRef.current = io("https://brochat2.onrender.com");
 
-    socketRef.current = io('https://brochat2.onrender.com');
+    socketRef.current.emit("authenticate", token);
 
-
-    socketRef.current.emit('authenticate', token);
-
-
-    socketRef.current.on('newMessage', (message) => {
-      setMessages(prev => [...prev, message]);
+    socketRef.current.on("newMessage", (message) => {
+      setMessages((prev) => [...prev, message]);
     });
 
     // Listen for messages-seen event
-    socketRef.current.on('messages-seen', ({ userId, messageIds }) => {
-      setMessages(prev => prev.map(msg => {
-        if (messageIds.includes(msg._id)) {
-          return {
-            ...msg,
-            seenCount: (msg.seenCount || 0) + 1,
-            seenBy: [...(msg.seenBy || []), userId]
-          };
-        }
-        return msg;
-      }));
+    socketRef.current.on("messages-seen", ({ userId, messageIds }) => {
+      setMessages((prev) =>
+        prev.map((msg) => {
+          if (messageIds.includes(msg._id)) {
+            return {
+              ...msg,
+              seenCount: (msg.seenCount || 0) + 1,
+              seenBy: [...(msg.seenBy || []), userId],
+            };
+          }
+          return msg;
+        }),
+      );
     });
 
-
-    socketRef.current.on('notification', (notification) => {
+    socketRef.current.on("notification", (notification) => {
       if (notifications) {
-
         const isOwnMessage = notification.senderId === currentUserId;
         const enhancedNotification = {
           ...notification,
           isOwnMessage,
-          message: isOwnMessage ? 'You sent a message' : notification.message
+          message: isOwnMessage ? "You sent a message" : notification.message,
         };
 
-        setNotificationQueue(prev => [...prev, enhancedNotification]);
+        setNotificationQueue((prev) => [...prev, enhancedNotification]);
 
         // Play WhatsApp-like notification sound
         if (soundEnabled && !isOwnMessage) {
-          const audio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBSuBzvLYiTcIGWi77eefTRAMUKfj8LZjHAY4ktfyzHksBSR3x/DdkEAKFF606+uoVRQKRp/g8r5sIQUrgc7y2Ik3CBlou+3nn00QDFCn4/C2YxwGOJLX8sx5LAUkd8fw3ZBAC');
+          const audio = new Audio(
+            "data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBSuBzvLYiTcIGWi77eefTRAMUKfj8LZjHAY4ktfyzHksBSR3x/DdkEAKFF606+uoVRQKRp/g8r5sIQUrgc7y2Ik3CBlou+3nn00QDFCn4/C2YxwGOJLX8sx5LAUkd8fw3ZBAC",
+          );
           audio.volume = 0.5;
-          audio.play().catch(e => console.log('Audio play failed:', e));
+          audio.play().catch((e) => console.log("Audio play failed:", e));
         }
 
         // Auto remove notification after 8 seconds (WhatsApp-like duration)
         setTimeout(() => {
-          setNotificationQueue(prev => prev.filter(n => n !== enhancedNotification));
+          setNotificationQueue((prev) =>
+            prev.filter((n) => n !== enhancedNotification),
+          );
         }, 8000);
       }
-    });    // Listen for online users updates
-    socketRef.current.on('userCountUpdate', (data) => {
+    }); // Listen for online users updates
+    socketRef.current.on("userCountUpdate", (data) => {
       setOnlineUsers(data.onlineUsers);
     });
 
     // Handle authentication errors
-    socketRef.current.on('authError', (error) => {
-      console.error('Socket auth error:', error);
+    socketRef.current.on("authError", (error) => {
+      console.error("Socket auth error:", error);
     });
 
     // Cleanup on unmount
@@ -316,32 +338,37 @@ const Chat = () => {
       setIsMobile(window.innerWidth <= 480);
     };
 
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
   }, []);
 
   // Mark unread messages as seen when they're visible
   useEffect(() => {
     if (messages.length > 0 && currentUserId) {
-      const unseenMessages = messages.filter(msg =>
-        msg._id && // Has valid ID
-        msg.userId && // Has userId
-        msg.userId !== currentUserId && // Not sent by me
-        !msg.seenByCurrentUser // Not seen by me yet
+      const unseenMessages = messages.filter(
+        (msg) =>
+          msg._id && // Has valid ID
+          msg.userId && // Has userId
+          msg.userId !== currentUserId && // Not sent by me
+          !msg.seenByCurrentUser, // Not seen by me yet
       );
 
       if (unseenMessages.length > 0) {
-        const unseenIds = unseenMessages.map(msg => msg._id).filter(id => id);
+        const unseenIds = unseenMessages
+          .map((msg) => msg._id)
+          .filter((id) => id);
         if (unseenIds.length > 0) {
           markMessagesAsSeen(unseenIds);
 
           // Update local state immediately
-          setMessages(prev => prev.map(msg => {
-            if (unseenIds.includes(msg._id)) {
-              return { ...msg, seenByCurrentUser: true };
-            }
-            return msg;
-          }));
+          setMessages((prev) =>
+            prev.map((msg) => {
+              if (unseenIds.includes(msg._id)) {
+                return { ...msg, seenByCurrentUser: true };
+              }
+              return msg;
+            }),
+          );
         }
       }
     }
@@ -360,18 +387,23 @@ const Chat = () => {
         <div className="intro-overlay">
           <img src="/animeGirl.gif" alt="Waving Anime" className="intro-gif" />
           <h2 className="intro-text">
-            {isMobile ? `Welcome, ${user.split(' ')[0]}!` : `Welcome, ${user}!`}
+            {isMobile ? `Welcome, ${user.split(" ")[0]}!` : `Welcome, ${user}!`}
           </h2>
         </div>
       )}
 
-
       <div className="notifications-container">
         {notificationQueue.map((notification, index) => (
-          <div key={index} className={`notification-toast ${notification.isOwnMessage ? 'own-message' : ''}`}>
+          <div
+            key={index}
+            className={`notification-toast ${notification.isOwnMessage ? "own-message" : ""}`}
+          >
             <div className="notification-avatar">
               {notification.profilePicture ? (
-                <img src={notification.profilePicture} alt={notification.user} />
+                <img
+                  src={notification.profilePicture}
+                  alt={notification.user}
+                />
               ) : (
                 <div className="notification-avatar-placeholder">
                   {notification.user.charAt(0).toUpperCase()}
@@ -386,7 +418,11 @@ const Chat = () => {
             </div>
             <button
               className="notification-close"
-              onClick={() => setNotificationQueue(prev => prev.filter((_, i) => i !== index))}
+              onClick={() =>
+                setNotificationQueue((prev) =>
+                  prev.filter((_, i) => i !== index),
+                )
+              }
             >
               ×
             </button>
@@ -395,16 +431,36 @@ const Chat = () => {
       </div>
 
       <nav className="navbar">
-        <div className="nav-left"><div className="logo">ChatRoom</div></div>
+        <div className="nav-left">
+          <div className="logo">ChatRoom</div>
+        </div>
         <div className="nav-right">
-          <button className="nav-button" onClick={() => navigate("/home")} title="Home"><Home size={20} /></button>
-          <button className="nav-button" onClick={() => setShowProfile(!showProfile)} title="Profile"><User size={20} /></button>
-          <button className="nav-button" onClick={() => setShowSettings(!showSettings)} title="Settings"><Settings size={20} /></button>
+          <button
+            className="nav-button"
+            onClick={() => navigate("/home")}
+            title="Home"
+          >
+            <Home size={20} />
+          </button>
+          <button
+            className="nav-button"
+            onClick={() => setShowProfile(!showProfile)}
+            title="Profile"
+          >
+            <User size={20} />
+          </button>
+          <button
+            className="nav-button"
+            onClick={() => setShowSettings(!showSettings)}
+            title="Settings"
+          >
+            <Settings size={20} />
+          </button>
           <button
             className="nav-button logout-button"
             onClick={handleLogout}
             title="Logout"
-            style={{ color: 'red' }}
+            style={{ color: "red" }}
           >
             <LogOut size={20} />
           </button>
@@ -416,7 +472,12 @@ const Chat = () => {
           <div className="panel">
             <div className="panel-header">
               <h3 className="panel-title">Profile</h3>
-              <button className="close-button" onClick={() => setShowProfile(false)}>×</button>
+              <button
+                className="close-button"
+                onClick={() => setShowProfile(false)}
+              >
+                ×
+              </button>
             </div>
             <div className="panel-content">
               <div className="form-group">
@@ -446,11 +507,13 @@ const Chat = () => {
                           handleProfilePictureUpload(e.target.files[0]);
                         }
                       }}
-                      style={{ display: 'none' }}
+                      style={{ display: "none" }}
                     />
                     <button
                       className="upload-button"
-                      onClick={() => document.getElementById('profilePictureInput').click()}
+                      onClick={() =>
+                        document.getElementById("profilePictureInput").click()
+                      }
                     >
                       Change Picture
                     </button>
@@ -462,7 +525,13 @@ const Chat = () => {
                 <label className="label">Username</label>
                 <div className="user-info">
                   <strong>{user}</strong>
-                  <p style={{ margin: '8px 0', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                  <p
+                    style={{
+                      margin: "8px 0",
+                      color: "var(--text-secondary)",
+                      fontSize: "0.9rem",
+                    }}
+                  >
                     Your username is set from your account registration
                   </p>
                 </div>
@@ -475,23 +544,48 @@ const Chat = () => {
           <div className="panel settings-panel">
             <div className="panel-header">
               <h3 className="panel-title">Settings</h3>
-              <button className="close-button" onClick={() => setShowSettings(false)}>×</button>
+              <button
+                className="close-button"
+                onClick={() => setShowSettings(false)}
+              >
+                ×
+              </button>
             </div>
             <div className="panel-content">
               {/* Notifications */}
               <div className="setting-section">
                 <h4 className="setting-section-title">Notifications</h4>
                 <div className="setting-item">
-                  <div className="setting-label"><Bell size={18} /><span>Show Notifications</span></div>
+                  <div className="setting-label">
+                    <Bell size={18} />
+                    <span>Show Notifications</span>
+                  </div>
                   <label className="switch">
-                    <input type="checkbox" checked={notifications} onChange={(e) => handleNotificationToggle(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={notifications}
+                      onChange={(e) =>
+                        handleNotificationToggle(e.target.checked)
+                      }
+                    />
                     <span className="slider"></span>
                   </label>
                 </div>
                 <div className="setting-item">
-                  <div className="setting-label">{soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}<span>Sound Effects</span></div>
+                  <div className="setting-label">
+                    {soundEnabled ? (
+                      <Volume2 size={18} />
+                    ) : (
+                      <VolumeX size={18} />
+                    )}
+                    <span>Sound Effects</span>
+                  </div>
                   <label className="switch">
-                    <input type="checkbox" checked={soundEnabled} onChange={(e) => handleSoundToggle(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={soundEnabled}
+                      onChange={(e) => handleSoundToggle(e.target.checked)}
+                    />
                     <span className="slider"></span>
                   </label>
                 </div>
@@ -501,25 +595,69 @@ const Chat = () => {
               <div className="setting-section">
                 <h4 className="setting-section-title">Appearance</h4>
                 <div className="setting-item">
-                  <div className="setting-label"><span>Theme</span></div>
+                  <div className="setting-label">
+                    <span>Theme</span>
+                  </div>
                   <div className="theme-buttons">
-                    <button className={`theme-button ${theme === 'light' ? 'active' : ''}`} onClick={() => handleThemeChange('light')}><Sun size={18} /></button>
-                    <button className={`theme-button ${theme === 'dark' ? 'active' : ''}`} onClick={() => handleThemeChange('dark')}><Moon size={18} /></button>
-                    <button className={`theme-button ${theme === 'auto' ? 'active' : ''}`} onClick={() => handleThemeChange('auto')}><Monitor size={18} /></button>
+                    <button
+                      className={`theme-button ${theme === "light" ? "active" : ""}`}
+                      onClick={() => handleThemeChange("light")}
+                    >
+                      <Sun size={18} />
+                    </button>
+                    <button
+                      className={`theme-button ${theme === "dark" ? "active" : ""}`}
+                      onClick={() => handleThemeChange("dark")}
+                    >
+                      <Moon size={18} />
+                    </button>
+                    <button
+                      className={`theme-button ${theme === "auto" ? "active" : ""}`}
+                      onClick={() => handleThemeChange("auto")}
+                    >
+                      <Monitor size={18} />
+                    </button>
                   </div>
                 </div>
                 <div className="setting-item">
-                  <div className="setting-label"><Type size={18} /><span>Font Size</span></div>
+                  <div className="setting-label">
+                    <Type size={18} />
+                    <span>Font Size</span>
+                  </div>
                   <div className="font-size-buttons">
-                    <button className={`font-button ${fontSize === 'small' ? 'active' : ''}`} onClick={() => handleFontSizeChange('small')}>A</button>
-                    <button className={`font-button ${fontSize === 'medium' ? 'active' : ''}`} onClick={() => handleFontSizeChange('medium')}>A</button>
-                    <button className={`font-button ${fontSize === 'large' ? 'active' : ''}`} onClick={() => handleFontSizeChange('large')}>A</button>
+                    <button
+                      className={`font-button ${fontSize === "small" ? "active" : ""}`}
+                      onClick={() => handleFontSizeChange("small")}
+                    >
+                      A
+                    </button>
+                    <button
+                      className={`font-button ${fontSize === "medium" ? "active" : ""}`}
+                      onClick={() => handleFontSizeChange("medium")}
+                    >
+                      A
+                    </button>
+                    <button
+                      className={`font-button ${fontSize === "large" ? "active" : ""}`}
+                      onClick={() => handleFontSizeChange("large")}
+                    >
+                      A
+                    </button>
                   </div>
                 </div>
                 <div className="setting-item">
-                  <div className="setting-label"><Minimize2 size={18} /><span>Compact Mode</span></div>
+                  <div className="setting-label">
+                    <Minimize2 size={18} />
+                    <span>Compact Mode</span>
+                  </div>
                   <label className="switch">
-                    <input type="checkbox" checked={compactMode} onChange={(e) => handleCompactModeToggle(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={compactMode}
+                      onChange={(e) =>
+                        handleCompactModeToggle(e.target.checked)
+                      }
+                    />
                     <span className="slider"></span>
                   </label>
                 </div>
@@ -529,16 +667,30 @@ const Chat = () => {
               <div className="setting-section">
                 <h4 className="setting-section-title">Chat Features</h4>
                 <div className="setting-item">
-                  <div className="setting-label"><ArrowDown size={18} /><span>Auto Scroll</span></div>
+                  <div className="setting-label">
+                    <ArrowDown size={18} />
+                    <span>Auto Scroll</span>
+                  </div>
                   <label className="switch">
-                    <input type="checkbox" checked={autoScroll} onChange={(e) => handleAutoScrollToggle(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={autoScroll}
+                      onChange={(e) => handleAutoScrollToggle(e.target.checked)}
+                    />
                     <span className="slider"></span>
                   </label>
                 </div>
                 <div className="setting-item">
-                  <div className="setting-label"><Smile size={18} /><span>Show Emotions</span></div>
+                  <div className="setting-label">
+                    <Smile size={18} />
+                    <span>Show Emotions</span>
+                  </div>
                   <label className="switch">
-                    <input type="checkbox" checked={showEmotions} onChange={(e) => handleEmotionsToggle(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={showEmotions}
+                      onChange={(e) => handleEmotionsToggle(e.target.checked)}
+                    />
                     <span className="slider"></span>
                   </label>
                 </div>
@@ -551,14 +703,21 @@ const Chat = () => {
           <div className="messages-header">
             <h2 className="chat-title">Messages</h2>
             <div className="header-stats">
-              <span className="online-count">👥 {onlineUsers.length} online</span>
-              <span className="message-count">💬 {messages.length} messages</span>
+              <span className="online-count">
+                {ICONS.users} {onlineUsers.length} online
+              </span>
+              <span className="message-count">
+                {ICONS.messages} {messages.length} messages
+              </span>
             </div>
           </div>
 
           <ul className="messages-list">
             {messages.map((msg, i) => (
-              <li key={msg._id || i} className={`message-item ${msg.user === user ? 'my-message' : 'other-message'}`}>
+              <li
+                key={msg._id || i}
+                className={`message-item ${msg.user === user ? "my-message" : "other-message"}`}
+              >
                 <div className="msg-avatar">
                   {msg.userProfilePicture ? (
                     <img
@@ -574,39 +733,63 @@ const Chat = () => {
                 </div>
                 <div className="message-body">
                   <div className="message-header">
-                    <strong className="message-name">{msg.user || 'Unknown'}</strong>
+                    <strong className="message-name">
+                      {msg.user || "Unknown"}
+                    </strong>
                     {msg.createdAt && (
                       <span className="message-time">
-                        {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {new Date(msg.createdAt).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                       </span>
                     )}
                     {msg.emotion && showEmotions && (
-                      <span className="emotion-indicator" title={`${msg.emotion.sentiment} (${msg.emotion.score})`}>
+                      <span
+                        className="emotion-indicator"
+                        title={`${msg.emotion.sentiment} (${msg.emotion.score})`}
+                      >
                         {msg.emotion.emoji}
                       </span>
                     )}
                     {msg.userId === currentUserId && (
-                      <span className="seen-indicator" title={`Seen by ${(msg.seenCount || 1) - 1} people`}>
-                        {(msg.seenCount || 1) > 1 ? '✓✓' : '✓'}
+                      <span
+                        className="seen-indicator"
+                        title={`Seen by ${(msg.seenCount || 1) - 1} people`}
+                      >
+                        {(msg.seenCount || 1) > 1 ? "✓✓" : "✓"}
                       </span>
                     )}
                   </div>
                   <div className="message-content">
-                    {msg.message && <span className="message-text">{msg.message}</span>}
-                    {msg.fileUrl && (
-                      msg.fileUrl.match(/\.(jpg|jpeg|png|gif)$/i) ? (
-                        <img src={msg.fileUrl} alt="upload" className="message-image" />
-                      ) : (
-                        <a href={msg.fileUrl} target="_blank" rel="noreferrer" className="message-file">
-                          📎 {msg.fileName || "File"}
-                        </a>
-                      )
+                    {msg.message && (
+                      <span className="message-text">{msg.message}</span>
                     )}
+                    {msg.fileUrl &&
+                      (msg.fileUrl.match(/\.(jpg|jpeg|png|gif)$/i) ? (
+                        <img
+                          src={msg.fileUrl}
+                          alt="upload"
+                          className="message-image"
+                        />
+                      ) : (
+                        <a
+                          href={msg.fileUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="message-file"
+                        >
+                          {ICONS.attachment} {msg.fileName || "File"}
+                        </a>
+                      ))}
                   </div>
                   {msg.userId === currentUserId && (
                     <div className="message-status">
                       {msg.seenCount > 1 ? (
-                        <span className="seen-text">Seen by {msg.seenCount - 1} {msg.seenCount === 2 ? 'person' : 'people'}</span>
+                        <span className="seen-text">
+                          Seen by {msg.seenCount - 1}{" "}
+                          {msg.seenCount === 2 ? "person" : "people"}
+                        </span>
                       ) : (
                         <span className="unseen-text">Sent</span>
                       )}
@@ -620,7 +803,9 @@ const Chat = () => {
           <div className="input-container">
             {file && (
               <div className="file-preview">
-                <span className="file-name">📎 {file.name}</span>
+                <span className="file-name">
+                  {ICONS.attachment} {file.name}
+                </span>
                 <button
                   className="remove-file"
                   onClick={() => setFile(null)}
@@ -633,17 +818,27 @@ const Chat = () => {
             <div className="input-row">
               <label className="file-label">
                 <Paperclip size={18} />
-                <input type="file" className="file-input" onChange={(e) => setFile(e.target.files[0])} />
+                <input
+                  type="file"
+                  className="file-input"
+                  onChange={(e) => setFile(e.target.files[0])}
+                />
               </label>
               <input
                 type="text"
                 className="message-input"
-                placeholder={file ? "Add a message (optional)..." : "Type a message..."}
+                placeholder={
+                  file ? "Add a message (optional)..." : "Type a message..."
+                }
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 onKeyPress={handleKeyPress}
               />
-              <button className="send-button" onClick={sendMessage} disabled={!message.trim() && !file}>
+              <button
+                className="send-button"
+                onClick={sendMessage}
+                disabled={!message.trim() && !file}
+              >
                 <Send size={18} />
               </button>
             </div>
@@ -654,4 +849,4 @@ const Chat = () => {
   );
 };
 
-export default Chat; 
+export default Chat;
