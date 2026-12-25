@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "./useAuth.jsx";
 import { API_URL, apiRequest } from "./api/client.js";
+import ProfilePanel from "./ProfilePanel.jsx";
 import "./chat.css";
 
 const ICONS = {
@@ -106,7 +107,8 @@ const Chat = () => {
   const [notificationQueue, setNotificationQueue] = useState([]);
   const socketRef = useRef(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
+  // [PROFILE] null = closed, "me" = my profile, any other value = that user id.
+  const [profileView, setProfileView] = useState(null);
   const [notifications, setNotifications] = useState(() => {
     const saved = sessionStorage.getItem("notifications");
     return saved !== null ? JSON.parse(saved) : true;
@@ -198,39 +200,6 @@ const Chat = () => {
     }
   };
 
-  const handleProfilePictureUpload = async (file) => {
-    try {
-      // Validate file size (max 5MB)
-      if (file.size > 5 * 1024 * 1024) {
-        alert("File size must be less than 5MB");
-        return;
-      }
-
-      // Validate file type
-      if (!file.type.startsWith("image/")) {
-        alert("Please select an image file");
-        return;
-      }
-
-      const formData = new FormData();
-      formData.append("profilePicture", file);
-
-      const data = await apiRequest("/profile-picture", {
-        method: "POST",
-        body: formData,
-      });
-
-      if (data && data.user) {
-        setCurrentUser(data.user);
-        fetchMessages(); // Refresh messages to update profile pictures
-        alert("Profile picture updated successfully!");
-      } else {
-        alert("Failed to upload profile picture");
-      }
-    } catch (error) {
-      alert(error.message || "Failed to upload profile picture");
-    }
-  };
   const sendMessage = async () => {
     if ((!message.trim() && !file) || isSending) return;
     setIsSending(true);
@@ -493,12 +462,26 @@ const Chat = () => {
     }
   }, [messages.length, currentUserId]);
 
-  // Refresh user data when profile is opened
+  // Refresh user data when the profile view is open.
   useEffect(() => {
-    if (showProfile) {
+    if (profileView) {
       fetchCurrentUser();
     }
-  }, [showProfile]);
+  }, [profileView]);
+
+  const openProfile = (userId) => {
+    if (!userId || String(userId) === String(currentUserId)) {
+      setProfileView("me");
+      return;
+    }
+    setProfileView(String(userId));
+  };
+
+  const handleUserUpdated = (updated) => {
+    setCurrentUser(updated);
+    if (updated.username) setUser(updated.username);
+    fetchMessages();
+  };
 
   return (
     <div className="container">
@@ -563,8 +546,9 @@ const Chat = () => {
           </button>
           <button
             className="nav-button"
-            onClick={() => setShowProfile(!showProfile)}
+            onClick={() => setProfileView(profileView === "me" ? null : "me")}
             title="Profile"
+            aria-label="My profile"
           >
             <User size={20} />
           </button>
@@ -587,76 +571,12 @@ const Chat = () => {
       </nav>
 
       <div className="main-content">
-        {showProfile && (
-          <div className="panel">
-            <div className="panel-header">
-              <h3 className="panel-title">Profile</h3>
-              <button
-                className="close-button"
-                onClick={() => setShowProfile(false)}
-              >
-                ×
-              </button>
-            </div>
-            <div className="panel-content">
-              <div className="form-group">
-                <label className="label">Profile Picture</label>
-                <div className="profile-picture-section">
-                  <div className="current-profile-picture">
-                    {currentUser?.profilePicture ? (
-                      <img
-                        src={`${currentUser.profilePicture}?t=${Date.now()}`}
-                        alt="Profile"
-                        className="profile-picture-display"
-                        key={currentUser.profilePicture}
-                      />
-                    ) : (
-                      <div className="profile-picture-placeholder">
-                        {user.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                  </div>
-                  <div className="profile-picture-upload">
-                    <input
-                      type="file"
-                      id="profilePictureInput"
-                      accept="image/*"
-                      onChange={(e) => {
-                        if (e.target.files[0]) {
-                          handleProfilePictureUpload(e.target.files[0]);
-                        }
-                      }}
-                      style={{ display: "none" }}
-                    />
-                    <button
-                      className="upload-button"
-                      onClick={() =>
-                        document.getElementById("profilePictureInput").click()
-                      }
-                    >
-                      Change Picture
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="form-group">
-                <label className="label">Username</label>
-                <div className="user-info">
-                  <strong>{user}</strong>
-                  <p
-                    style={{
-                      margin: "8px 0",
-                      color: "var(--text-secondary)",
-                      fontSize: "0.9rem",
-                    }}
-                  >
-                    Your username is set from your account registration
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+        {profileView && (
+          <ProfilePanel
+            userId={profileView === "me" ? null : profileView}
+            onClose={() => setProfileView(null)}
+            onUserUpdated={handleUserUpdated}
+          />
         )}
 
         {showSettings && (
@@ -821,7 +741,21 @@ const Chat = () => {
         <div className="chat-container">
           {/* [IMPROVEMENT UX-6] War-room header: room name, online crew, live mood */}
           <div className="messages-header">
-            <div className="header-title-group">
+            <div className="header-identity">
+              <button
+                type="button"
+                className="header-avatar"
+                onClick={() => setProfileView("me")}
+                aria-label="Open my profile"
+                title="My profile"
+              >
+                {currentUser?.profilePicture ? (
+                  <img src={currentUser.profilePicture} alt={user} />
+                ) : (
+                  <span>{(user || "?").charAt(0).toUpperCase()}</span>
+                )}
+              </button>
+              <div className="header-title-group">
               <h2 className="chat-title">
                 <span className="war-room-badge">{ICONS.shield}</span> War
                 Room
@@ -829,6 +763,7 @@ const Chat = () => {
               <span className="chat-subtitle">
                 {messages.length} messages in the strategy channel
               </span>
+            </div>
             </div>
             <div className="header-stats">
               <span
@@ -913,8 +848,11 @@ const Chat = () => {
                   <li
                     className={`message-item ${isMy ? "my-message" : "other-message"} ${grouped ? "grouped" : ""}`}
                   >
-                    <div
-                      className={`msg-avatar ${grouped ? "avatar-hidden" : ""}`}
+                    <button
+                      type="button"
+                      className={`msg-avatar msg-avatar-button ${grouped ? "avatar-hidden" : ""}`}
+                      onClick={() => openProfile(msg.userId)}
+                      aria-label={`View ${msg.user || "user"} profile`}
                     >
                       {msg.userProfilePicture ? (
                         <img
@@ -927,12 +865,16 @@ const Chat = () => {
                           {msg.user ? msg.user.charAt(0).toUpperCase() : "?"}
                         </div>
                       )}
-                    </div>
+                    </button>
                     <div className="message-body">
                       {!grouped && (
-                        <strong className="message-name">
+                        <button
+                          type="button"
+                          className="message-name message-name-button"
+                          onClick={() => openProfile(msg.userId)}
+                        >
                           {msg.user || "Unknown"}
-                        </strong>
+                        </button>
                       )}
                       <div className="message-bubble">
                         {msg.message && (

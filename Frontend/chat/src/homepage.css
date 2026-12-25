@@ -528,3 +528,15 @@ body[data-theme="auto"] {
     gap: 30px;
   }
 }
+/* Mobile safe areas (notch / home indicator) */
+@media (max-width: 640px) {
+  .homepage-navbar {
+    padding-top: calc(12px + env(safe-area-inset-top)) !important;
+  }
+  .homepage-container {
+    min-height: 100dvh;
+  }
+  .hero-section {
+    padding-top: calc(60px + env(safe-area-inset-top)) !important;
+  }
+}

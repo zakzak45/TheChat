@@ -23,6 +23,13 @@ const UserSchema = new mongoose.Schema({
  profilePicture:{
    type:String,
    default:null
+ },
+ // [PROFILE] WhatsApp-style short status line.
+ about:{
+   type:String,
+   default:"Hey there! I am using ChatRoom.",
+   maxlength:139,
+   trim:true
  }
 } ,{
  timestamps:true

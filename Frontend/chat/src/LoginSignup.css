@@ -245,3 +245,10 @@
     font-size: 3rem;
   }
 }
+@media (max-width: 480px) {
+  .auth-container {
+    min-height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

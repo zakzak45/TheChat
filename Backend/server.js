@@ -684,15 +684,118 @@ app.post("/messages/mark-seen", authenticateToken, async (req, res) => {
   }
 });
 
+// [PROFILE] Default about text, used when a user has not set one yet.
+const DEFAULT_ABOUT = "Hey there! I am using ChatRoom.";
+const MAX_ABOUT_LENGTH = 139;
+const MAX_USERNAME_LENGTH = 30;
+
 app.get("/me", authenticateToken, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select("-password");
     if (!user) {
       return res.status(404).json({ error: "User not found" });
     }
-    res.json(user);
+    res.json({
+      ...user.toObject(),
+      id: user._id,
+      about: user.about || DEFAULT_ABOUT,
+      joinedAt: user.createdAt,
+    });
   } catch (err) {
     console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// [PROFILE] Public profile of one user, for the contact info view.
+app.get("/users/:id/profile", authenticateToken, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ error: "Invalid user id" });
+  }
+  try {
+    const user = await User.findById(req.params.id).select(
+      "username profilePicture about createdAt",
+    );
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+    res.json({
+      id: user._id,
+      username: user.username,
+      profilePicture: user.profilePicture,
+      about: user.about || DEFAULT_ABOUT,
+      joinedAt: user.createdAt,
+      online: activeUsers.has(String(user._id)),
+      isMe: String(user._id) === String(req.user.id),
+    });
+  } catch (err) {
+    console.error("Error fetching profile:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// [PROFILE] Update your name and about text, like WhatsApp profile editing.
+app.post("/profile", authenticateToken, writeLimiter, async (req, res) => {
+  try {
+    const { username, about } = req.body || {};
+    const updates = {};
+
+    if (username !== undefined) {
+      const cleanName = String(username).trim();
+      if (cleanName.length < 2 || cleanName.length > MAX_USERNAME_LENGTH) {
+        return res.status(400).json({
+          error: `Name must be between 2 and ${MAX_USERNAME_LENGTH} characters`,
+        });
+      }
+      updates.username = cleanName;
+    }
+
+    if (about !== undefined) {
+      const cleanAbout = String(about).trim();
+      if (cleanAbout.length > MAX_ABOUT_LENGTH) {
+        return res.status(400).json({
+          error: `About must be at most ${MAX_ABOUT_LENGTH} characters`,
+        });
+      }
+      updates.about = cleanAbout || DEFAULT_ABOUT;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: "Nothing to update" });
+    }
+
+    const user = await User.findByIdAndUpdate(req.user.id, updates, {
+      new: true,
+      runValidators: true,
+    }).select("-password");
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    // Keep the online list showing the new name.
+    const online = activeUsers.get(String(user._id));
+    if (online) {
+      online.username = user.username;
+      io.emit("userCountUpdate", {
+        count: activeUsers.size,
+        onlineUsers: Array.from(activeUsers.values()).map((u) => ({
+          username: u.username,
+          profilePicture: u.profilePicture,
+        })),
+      });
+    }
+
+    res.json({
+      message: "Profile updated",
+      user: {
+        ...user.toObject(),
+        id: user._id,
+        about: user.about || DEFAULT_ABOUT,
+        joinedAt: user.createdAt,
+      },
+    });
+  } catch (err) {
+    console.error("Error updating profile:", err);
     res.status(500).json({ error: "Server error" });
   }
 });
@@ -725,7 +828,12 @@ app.post(
 
       res.json({
         message: "Profile picture updated successfully",
-        user: user,
+        user: {
+          ...user.toObject(),
+          id: user._id,
+          about: user.about || DEFAULT_ABOUT,
+          joinedAt: user.createdAt,
+        },
       });
     } catch (err) {
       console.error(err);
