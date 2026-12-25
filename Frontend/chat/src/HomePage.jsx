@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import {
   MessageSquare,
   Users,
@@ -85,14 +86,14 @@ const HomePage = () => {
               <Monitor size={18} />
             </button>
           </div>
-          <a href="/auth" className="nav-link">
+          <Link to="/auth" className="nav-link">
             <LogIn size={18} />
             Login
-          </a>
-          <a href="/auth" className="nav-link signup-link">
+          </Link>
+          <Link to="/auth?mode=signup" className="nav-link signup-link">
             <UserPlus size={18} />
             Sign Up
-          </a>
+          </Link>
         </div>
       </nav>
 
@@ -108,13 +109,13 @@ const HomePage = () => {
             Real-time messaging made simple and beautiful.
           </p>
           <div className="hero-buttons">
-            <a href="/signup" className="btn btn-primary">
+            <Link to="/auth?mode=signup" className="btn btn-primary">
               Get Started
               <span className="btn-arrow">→</span>
-            </a>
-            <a href="/chat" className="btn btn-secondary">
+            </Link>
+            <Link to="/chat" className="btn btn-secondary">
               Try Demo
-            </a>
+            </Link>
           </div>
         </div>
       </section>
@@ -140,10 +141,10 @@ const HomePage = () => {
           <p className="cta-description">
             Join thousands of users already having amazing conversations
           </p>
-          <a href="/signup" className="btn btn-large">
+          <Link to="/auth?mode=signup" className="btn btn-large">
             Create Your Account
             <span className="btn-arrow">→</span>
-          </a>
+          </Link>
         </div>
       </section>
 
@@ -157,28 +158,13 @@ const HomePage = () => {
             </p>
           </div>
           <div className="footer-section">
-            <h4 className="footer-title">Product</h4>
-            <a href="/features" className="footer-link">
-              Features
-            </a>
-            <a href="/pricing" className="footer-link">
-              Pricing
-            </a>
-            <a href="/about" className="footer-link">
-              About
-            </a>
-          </div>
-          <div className="footer-section">
-            <h4 className="footer-title">Support</h4>
-            <a href="/help" className="footer-link">
-              Help Center
-            </a>
-            <a href="/contact" className="footer-link">
-              Contact
-            </a>
-            <a href="/privacy" className="footer-link">
-              Privacy
-            </a>
+            <h4 className="footer-title">Account</h4>
+            <Link to="/auth" className="footer-link">
+              Login
+            </Link>
+            <Link to="/auth?mode=signup" className="footer-link">
+              Create Account
+            </Link>
           </div>
         </div>
         <div className="footer-bottom">

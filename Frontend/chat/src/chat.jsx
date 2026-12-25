@@ -1,11 +1,10 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo, Fragment } from "react";
 import { useNavigate } from "react-router-dom";
 import io from "socket.io-client";
 import {
   User,
   Settings,
   Send,
-  Edit,
   Bell,
   LogOut,
   Home,
@@ -19,15 +18,79 @@ import {
   Smile,
   Type,
   Minimize2,
+  Check,
+  CheckCheck,
 } from "lucide-react";
 import { useAuth } from "./useAuth.jsx";
+import { API_URL, apiRequest } from "./api/client.js";
 import "./chat.css";
 
 const ICONS = {
   users: "\u{1F465}",
   messages: "\u{1F4AC}",
   attachment: "\u{1F4CE}",
+  mood: "\u{1F3AF}",
+  shield: "\u{1F6E1}\uFE0F",
 };
+
+// [IMPROVEMENT UX-2] War-room quick emoji palette for the composer.
+const QUICK_EMOJIS = [
+  "\u{1F604}", "\u{1F602}", "\u{1F60E}", "\u{1F929}", "\u{1F914}",
+  "\u{1F61F}", "\u{1F624}", "\u{1F621}", "\u{1F6A8}", "\u{2705}",
+  "\u{1F44A}", "\u{1F525}", "\u{1F3AF}", "\u{1F6E1}\uFE0F", "\u{2694}\uFE0F",
+  "\u{1F680}", "\u{1F44D}", "\u{1F44F}", "\u{1F64F}", "\u{1F4DD}",
+];
+
+// [IMPROVEMENT E3] Legacy emotions stored with old labels still render nicely.
+const LEGACY_EMOTIONS = {
+  "very-positive": { label: "excited", emoji: "\u{1F929}", tone: "positive" },
+  positive: { label: "happy", emoji: "\u{1F604}", tone: "positive" },
+  neutral: { label: "neutral", emoji: "\u{1F610}", tone: "neutral" },
+  negative: { label: "worried", emoji: "\u{1F61F}", tone: "negative" },
+  "very-negative": { label: "upset", emoji: "\u{1F622}", tone: "negative" },
+};
+
+const EMOJI_ONLY_RE = /^(?:\p{Extended_Pictographic}|\uFE0F|\u200D|\u20E3|\s)+$/u;
+
+function isEmojiOnly(text) {
+  return !!text && EMOJI_ONLY_RE.test(text.trim());
+}
+
+// [IMPROVEMENT E3] Single helper that normalizes new and old emotion data.
+function resolveEmotion(emotion) {
+  if (!emotion) return null;
+  const legacy = LEGACY_EMOTIONS[emotion.sentiment];
+  const label = emotion.label || (legacy ? legacy.label : emotion.sentiment) || "neutral";
+  const emoji = emotion.emoji || (legacy ? legacy.emoji : "\u{1F610}");
+  const tone = emotion.tone || (legacy ? legacy.tone : "neutral");
+  return { label, emoji, tone, score: emotion.score };
+}
+
+function sameDay(a, b) {
+  return new Date(a).toDateString() === new Date(b).toDateString();
+}
+
+// [IMPROVEMENT UX-4] WhatsApp-style day separators.
+function formatDayLabel(value) {
+  const date = new Date(value || Date.now());
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (sameDay(date, today)) return "Today";
+  if (sameDay(date, yesterday)) return "Yesterday";
+  return date.toLocaleDateString([], {
+    day: "numeric",
+    month: "short",
+    year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
+  });
+}
+
+function formatTime(value) {
+  return new Date(value).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 const Chat = () => {
   const navigate = useNavigate();
@@ -73,31 +136,49 @@ const Chat = () => {
     return saved !== null ? JSON.parse(saved) : false;
   });
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 480);
+  // [IMPROVEMENT H4] Visible load/send error states.
+  const [loadError, setLoadError] = useState("");
+  const [isLoadingMessages, setIsLoadingMessages] = useState(true);
+  const [sendError, setSendError] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  // [IMPROVEMENT UX-3] Refs and state for auto-scroll and jump-to-latest.
+  const messagesListRef = useRef(null);
+  const inputRef = useRef(null);
+  const [showScrollBtn, setShowScrollBtn] = useState(false);
+  // [IMPROVEMENT UX-7] Emoji picker state for the composer.
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  // [IMPROVEMENT UX-1] Refs so the socket does not reconnect on setting changes.
+  const settingsRef = useRef({ notifications, soundEnabled, autoScroll });
+  const currentUserIdRef = useRef(null);
 
   const token = sessionStorage.getItem("token");
 
+  useEffect(() => {
+    settingsRef.current = { notifications, soundEnabled, autoScroll };
+  }, [notifications, soundEnabled, autoScroll]);
+
+  useEffect(() => {
+    currentUserIdRef.current = currentUserId;
+  }, [currentUserId]);
+
   const fetchMessages = async () => {
+    setIsLoadingMessages(true);
     try {
-      const response = await fetch("https://brochat2.onrender.com/messages", {
-        headers: {
-          Authorization: `Bearer ${sessionStorage.getItem("token")}`,
-        },
-      });
-      const data = await response.json();
+      const data = await apiRequest("/messages");
+      if (!Array.isArray(data)) throw new Error("Unexpected messages response");
       setMessages(data);
+      setLoadError("");
     } catch (error) {
-      console.error("Error fetching messages:", error);
+      setLoadError(error.message || "Could not load messages.");
+    } finally {
+      setIsLoadingMessages(false);
     }
   };
 
   const fetchCurrentUser = async () => {
     try {
-      const response = await fetch("https://brochat2.onrender.com/me", {
-        headers: {
-          Authorization: `Bearer ${sessionStorage.getItem("token")}`,
-        },
-      });
-      const userData = await response.json();
+      const userData = await apiRequest("/me");
+      if (!userData) return;
       setUser(userData.username);
       setCurrentUser(userData);
       setCurrentUserId(userData.id);
@@ -108,13 +189,9 @@ const Chat = () => {
 
   const markMessagesAsSeen = async (messageIds) => {
     try {
-      await fetch("https://brochat2.onrender.com/messages/mark-seen", {
+      await apiRequest("/messages/mark-seen", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${sessionStorage.getItem("token")}`,
-        },
-        body: JSON.stringify({ messageIds }),
+        body: { messageIds },
       });
     } catch (error) {
       console.error("Error marking messages as seen:", error);
@@ -138,63 +215,48 @@ const Chat = () => {
       const formData = new FormData();
       formData.append("profilePicture", file);
 
-      console.log("Uploading profile picture...", {
-        fileName: file.name,
-        fileSize: file.size,
-        fileType: file.type,
+      const data = await apiRequest("/profile-picture", {
+        method: "POST",
+        body: formData,
       });
 
-      const response = await fetch(
-        "https://brochat2.onrender.com/profile-picture",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${sessionStorage.getItem("token")}`,
-          },
-          body: formData,
-        },
-      );
-
-      console.log("Response status:", response.status);
-      const data = await response.json();
-      console.log("Response data:", data);
-
-      if (response.ok) {
+      if (data && data.user) {
         setCurrentUser(data.user);
         fetchMessages(); // Refresh messages to update profile pictures
         alert("Profile picture updated successfully!");
       } else {
-        console.error("Upload failed:", data);
-        alert(data.error || "Failed to upload profile picture");
+        alert("Failed to upload profile picture");
       }
     } catch (error) {
-      console.error("Error uploading profile picture:", error);
-      alert("Network error. Please check your connection and try again.");
+      alert(error.message || "Failed to upload profile picture");
     }
   };
   const sendMessage = async () => {
-    if (!message.trim() && !file) return;
+    if ((!message.trim() && !file) || isSending) return;
+    setIsSending(true);
+    setSendError("");
     try {
       const formData = new FormData();
 
       formData.append("message", message);
       if (file) formData.append("file", file);
 
-      await fetch("https://brochat2.onrender.com/messages", {
+      await apiRequest("/messages", {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${sessionStorage.getItem("token")}`,
-        },
         body: formData,
       });
       setMessage("");
       setFile(null);
     } catch (error) {
-      console.error("Error sending message:", error);
+      // [IMPROVEMENT H4] Keep the draft and file when send fails.
+      setSendError(error.message || "Could not send message.");
+    } finally {
+      setIsSending(false);
     }
   };
-  const handleKeyPress = (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+  // [IMPROVEMENT UX-8] Enter sends, Shift+Enter keeps a new line.
+  const handleKeyDown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       sendMessage();
     }
@@ -254,11 +316,13 @@ const Chat = () => {
     document.body.classList.toggle("compact-mode", compactMode);
   }, [compactMode]);
 
+  // [IMPROVEMENT UX-1] Socket now connects once per token. Handlers read live
+  // settings and user id from refs, so toggles and profile load do not reconnect.
   useEffect(() => {
     fetchCurrentUser();
     fetchMessages();
 
-    socketRef.current = io("https://brochat2.onrender.com");
+    socketRef.current = io(API_URL);
 
     socketRef.current.emit("authenticate", token);
 
@@ -266,25 +330,28 @@ const Chat = () => {
       setMessages((prev) => [...prev, message]);
     });
 
-    // Listen for messages-seen event
+    // [IMPROVEMENT H10] Deduplicate seen receipts.
     socketRef.current.on("messages-seen", ({ userId, messageIds }) => {
       setMessages((prev) =>
         prev.map((msg) => {
-          if (messageIds.includes(msg._id)) {
-            return {
-              ...msg,
-              seenCount: (msg.seenCount || 0) + 1,
-              seenBy: [...(msg.seenBy || []), userId],
-            };
-          }
-          return msg;
+          if (!messageIds.includes(msg._id)) return msg;
+          if (msg.userId === userId) return msg;
+          const seenBy = msg.seenBy || [];
+          if (seenBy.includes(userId)) return msg;
+          const nextSeenBy = [...seenBy, userId];
+          return {
+            ...msg,
+            seenBy: nextSeenBy,
+            seenCount: nextSeenBy.length,
+          };
         }),
       );
     });
 
     socketRef.current.on("notification", (notification) => {
-      if (notifications) {
-        const isOwnMessage = notification.senderId === currentUserId;
+      if (settingsRef.current.notifications) {
+        const isOwnMessage =
+          notification.senderId === currentUserIdRef.current;
         const enhancedNotification = {
           ...notification,
           isOwnMessage,
@@ -294,7 +361,7 @@ const Chat = () => {
         setNotificationQueue((prev) => [...prev, enhancedNotification]);
 
         // Play WhatsApp-like notification sound
-        if (soundEnabled && !isOwnMessage) {
+        if (settingsRef.current.soundEnabled && !isOwnMessage) {
           const audio = new Audio(
             "data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBSuBzvLYiTcIGWi77eefTRAMUKfj8LZjHAY4ktfyzHksBSR3x/DdkEAKFF606+uoVRQKRp/g8r5sIQUrgc7y2Ik3CBlou+3nn00QDFCn4/C2YxwGOJLX8sx5LAUkd8fw3ZBAC",
           );
@@ -325,7 +392,7 @@ const Chat = () => {
         socketRef.current.disconnect();
       }
     };
-  }, [token, notifications, currentUserId, soundEnabled]);
+  }, [token]);
 
   useEffect(() => {
     const timer = setTimeout(() => setShowIntro(false), 2500);
@@ -342,35 +409,87 @@ const Chat = () => {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
+  // [IMPROVEMENT UX-3] Auto-scroll and jump-to-latest for long strategy threads.
+  const scrollToBottom = (behavior = "smooth") => {
+    const list = messagesListRef.current;
+    if (!list) return;
+    list.scrollTo({ top: list.scrollHeight, behavior });
+    setShowScrollBtn(false);
+  };
+
+  useEffect(() => {
+    if (messages.length > 0 && autoScroll) {
+      const frame = requestAnimationFrame(() => scrollToBottom("smooth"));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [messages.length, autoScroll]);
+
+  const handleMessagesScroll = () => {
+    const list = messagesListRef.current;
+    if (!list) return;
+    const distance = list.scrollHeight - list.scrollTop - list.clientHeight;
+    setShowScrollBtn(distance > 120);
+  };
+
+  // [IMPROVEMENT UX-6] Room mood: top emotion among recent messages.
+  const roomMood = useMemo(() => {
+    if (!showEmotions) return null;
+    const counts = {};
+    messages.slice(-30).forEach((msg) => {
+      const emotion = resolveEmotion(msg.emotion);
+      if (!emotion) return;
+      if (!counts[emotion.label]) {
+        counts[emotion.label] = { ...emotion, count: 0 };
+      }
+      counts[emotion.label].count += 1;
+    });
+    return Object.values(counts).sort((a, b) => b.count - a.count)[0] || null;
+  }, [messages, showEmotions]);
+
+  // [IMPROVEMENT UX-7] Insert a quick emoji into the message input.
+  const insertEmoji = (emoji) => {
+    setMessage((prev) => `${prev}${emoji}`);
+    setShowEmojiPicker(false);
+    inputRef.current?.focus();
+  };
+
   // Mark unread messages as seen when they're visible
   useEffect(() => {
     if (messages.length > 0 && currentUserId) {
-      const unseenMessages = messages.filter(
-        (msg) =>
-          msg._id && // Has valid ID
-          msg.userId && // Has userId
-          msg.userId !== currentUserId && // Not sent by me
-          !msg.seenByCurrentUser, // Not seen by me yet
-      );
-
-      if (unseenMessages.length > 0) {
-        const unseenIds = unseenMessages
-          .map((msg) => msg._id)
-          .filter((id) => id);
-        if (unseenIds.length > 0) {
-          markMessagesAsSeen(unseenIds);
-
-          // Update local state immediately
-          setMessages((prev) =>
-            prev.map((msg) => {
-              if (unseenIds.includes(msg._id)) {
-                return { ...msg, seenByCurrentUser: true };
-              }
-              return msg;
-            }),
+                const unseenMessages = messages.filter(
+            (msg) =>
+              msg._id && // Has valid ID
+              msg.userId && // Has userId
+              msg.userId !== currentUserId && // Not sent by me
+              !msg.seenByCurrentUser && // Not seen by me yet
+              !(msg.seenBy || []).includes(currentUserId), // Not already recorded
           );
-        }
-      }
+
+          if (unseenMessages.length > 0) {
+            const unseenIds = unseenMessages
+              .map((msg) => msg._id)
+              .filter((id) => id);
+            if (unseenIds.length > 0) {
+              markMessagesAsSeen(unseenIds);
+
+              // Update local state immediately
+              setMessages((prev) =>
+                prev.map((msg) => {
+                  if (!unseenIds.includes(msg._id)) return msg;
+                  const seenBy = msg.seenBy || [];
+                  const nextSeenBy = seenBy.includes(currentUserId)
+                    ? seenBy
+                    : [...seenBy, currentUserId];
+                  return {
+                    ...msg,
+                    seenByCurrentUser: true,
+                    seenBy: nextSeenBy,
+                    seenCount: nextSeenBy.length,
+                  };
+                }),
+              );
+            }
+          }
     }
   }, [messages.length, currentUserId]);
 
@@ -700,107 +819,241 @@ const Chat = () => {
         )}
 
         <div className="chat-container">
+          {/* [IMPROVEMENT UX-6] War-room header: room name, online crew, live mood */}
           <div className="messages-header">
-            <h2 className="chat-title">Messages</h2>
+            <div className="header-title-group">
+              <h2 className="chat-title">
+                <span className="war-room-badge">{ICONS.shield}</span> War
+                Room
+              </h2>
+              <span className="chat-subtitle">
+                {messages.length} messages in the strategy channel
+              </span>
+            </div>
             <div className="header-stats">
-              <span className="online-count">
+              <span
+                className="online-count"
+                title={onlineUsers
+                  .map((u) => u.username)
+                  .filter(Boolean)
+                  .join(", ")}
+              >
+                <span className="online-dot" />
                 {ICONS.users} {onlineUsers.length} online
               </span>
-              <span className="message-count">
-                {ICONS.messages} {messages.length} messages
-              </span>
+              {roomMood && (
+                <span
+                  className={`room-mood tone-${roomMood.tone}`}
+                  title={`Top room emotion: ${roomMood.label} (${roomMood.count} recent messages)`}
+                >
+                  {ICONS.mood} {roomMood.emoji} {roomMood.label}
+                </span>
+              )}
             </div>
           </div>
 
-          <ul className="messages-list">
-            {messages.map((msg, i) => (
-              <li
-                key={msg._id || i}
-                className={`message-item ${msg.user === user ? "my-message" : "other-message"}`}
-              >
-                <div className="msg-avatar">
-                  {msg.userProfilePicture ? (
-                    <img
-                      src={msg.userProfilePicture}
-                      alt={msg.user}
-                      className="msg-avatar-image"
-                    />
-                  ) : (
-                    <div className="msg-avatar-placeholder">
-                      {msg.user.charAt(0).toUpperCase()}
-                    </div>
+          {/* [IMPROVEMENT UX-3/UX-4/UX-5] WhatsApp-style thread: day separators,
+              grouped bubbles, delivery ticks and emotion chips */}
+          <ul
+            className="messages-list"
+            ref={messagesListRef}
+            onScroll={handleMessagesScroll}
+          >
+            {loadError && (
+              <li className="empty-state" role="alert">
+                <p>{loadError}</p>
+                <button
+                  type="button"
+                  className="upload-button"
+                  onClick={fetchMessages}
+                >
+                  Retry
+                </button>
+              </li>
+            )}
+            {isLoadingMessages && messages.length === 0 && !loadError && (
+              <li className="empty-state">
+                <p>Loading messages...</p>
+              </li>
+            )}
+            {!isLoadingMessages && !loadError && messages.length === 0 && (
+              <li className="empty-state">
+                <span className="empty-icon">{ICONS.shield}</span>
+                <p>No messages yet.</p>
+                <span>
+                  Start the strategy. Share a plan, a risk, or a call to action.
+                </span>
+              </li>
+            )}
+            {messages.map((msg, i) => {
+              const prev = messages[i - 1];
+              // [IMPROVEMENT H2] Ownership uses the user ID, not the username.
+              const isMy = !!currentUserId && msg.userId === currentUserId;
+              const dayChanged =
+                !prev ||
+                !sameDay(
+                  prev.createdAt || Date.now(),
+                  msg.createdAt || Date.now(),
+                );
+              const grouped =
+                !!prev &&
+                !dayChanged &&
+                prev.userId === msg.userId &&
+                prev.user === msg.user;
+              const emotion = showEmotions ? resolveEmotion(msg.emotion) : null;
+              const seen = (msg.seenCount || 1) > 1;
+              const seenOthers = Math.max((msg.seenCount || 1) - 1, 0);
+              return (
+                <Fragment key={msg._id || i}>
+                  {dayChanged && (
+                    <li className="date-divider">
+                      <span>{formatDayLabel(msg.createdAt)}</span>
+                    </li>
                   )}
-                </div>
-                <div className="message-body">
-                  <div className="message-header">
-                    <strong className="message-name">
-                      {msg.user || "Unknown"}
-                    </strong>
-                    {msg.createdAt && (
-                      <span className="message-time">
-                        {new Date(msg.createdAt).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </span>
-                    )}
-                    {msg.emotion && showEmotions && (
-                      <span
-                        className="emotion-indicator"
-                        title={`${msg.emotion.sentiment} (${msg.emotion.score})`}
-                      >
-                        {msg.emotion.emoji}
-                      </span>
-                    )}
-                    {msg.userId === currentUserId && (
-                      <span
-                        className="seen-indicator"
-                        title={`Seen by ${(msg.seenCount || 1) - 1} people`}
-                      >
-                        {(msg.seenCount || 1) > 1 ? "✓✓" : "✓"}
-                      </span>
-                    )}
-                  </div>
-                  <div className="message-content">
-                    {msg.message && (
-                      <span className="message-text">{msg.message}</span>
-                    )}
-                    {msg.fileUrl &&
-                      (msg.fileUrl.match(/\.(jpg|jpeg|png|gif)$/i) ? (
+                  <li
+                    className={`message-item ${isMy ? "my-message" : "other-message"} ${grouped ? "grouped" : ""}`}
+                  >
+                    <div
+                      className={`msg-avatar ${grouped ? "avatar-hidden" : ""}`}
+                    >
+                      {msg.userProfilePicture ? (
                         <img
-                          src={msg.fileUrl}
-                          alt="upload"
-                          className="message-image"
+                          src={msg.userProfilePicture}
+                          alt={msg.user}
+                          className="msg-avatar-image"
                         />
                       ) : (
-                        <a
-                          href={msg.fileUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="message-file"
-                        >
-                          {ICONS.attachment} {msg.fileName || "File"}
-                        </a>
-                      ))}
-                  </div>
-                  {msg.userId === currentUserId && (
-                    <div className="message-status">
-                      {msg.seenCount > 1 ? (
-                        <span className="seen-text">
-                          Seen by {msg.seenCount - 1}{" "}
-                          {msg.seenCount === 2 ? "person" : "people"}
-                        </span>
-                      ) : (
-                        <span className="unseen-text">Sent</span>
+                        <div className="msg-avatar-placeholder">
+                          {msg.user ? msg.user.charAt(0).toUpperCase() : "?"}
+                        </div>
                       )}
                     </div>
-                  )}
-                </div>
-              </li>
-            ))}
+                    <div className="message-body">
+                      {!grouped && (
+                        <strong className="message-name">
+                          {msg.user || "Unknown"}
+                        </strong>
+                      )}
+                      <div className="message-bubble">
+                        {msg.message && (
+                          <span
+                            className={`message-text ${isEmojiOnly(msg.message) ? "emoji-only" : ""}`}
+                          >
+                            {msg.message}
+                          </span>
+                        )}
+                        {msg.fileUrl &&
+                          (msg.fileUrl.match(/\.(jpg|jpeg|png|gif)$/i) ? (
+                            <img
+                              src={msg.fileUrl}
+                              alt="upload"
+                              className="message-image"
+                            />
+                          ) : (
+                            <a
+                              href={msg.fileUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="message-file"
+                            >
+                              {ICONS.attachment} {msg.fileName || "File"}
+                            </a>
+                          ))}
+                        <div className="message-meta">
+                          {emotion && (
+                            <span
+                              className={`emotion-chip tone-${emotion.tone}`}
+                              title={`${emotion.label}${
+                                emotion.score !== undefined
+                                  ? ` (score ${emotion.score})`
+                                  : ""
+                              }`}
+                            >
+                              <span className="emotion-emoji">
+                                {emotion.emoji}
+                              </span>
+                              {emotion.label !== "emoji" && (
+                                <span className="emotion-label">
+                                  {emotion.label}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                          {msg.createdAt && (
+                            <span className="message-time">
+                              {formatTime(msg.createdAt)}
+                            </span>
+                          )}
+                          {isMy && (
+                            <span
+                              className={`seen-indicator ${seen ? "seen" : "sent"}`}
+                              title={
+                                seenOthers > 0
+                                  ? `Seen by ${seenOthers} ${seenOthers === 1 ? "person" : "people"}`
+                                  : "Sent"
+                              }
+                            >
+                              {seen ? (
+                                <CheckCheck size={15} />
+                              ) : (
+                                <Check size={15} />
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                </Fragment>
+              );
+            })}
           </ul>
 
+          {showScrollBtn && (
+            <button
+              className="scroll-down-button"
+              onClick={() => scrollToBottom("smooth")}
+              title="Jump to latest"
+              aria-label="Jump to latest message"
+            >
+              <ArrowDown size={18} />
+              <span>New messages</span>
+            </button>
+          )}
+
+          {/* [IMPROVEMENT UX-7] Composer with quick war-room emoji picker */}
           <div className="input-container">
+            {showEmojiPicker && (
+              <div
+                className="emoji-picker"
+                role="dialog"
+                aria-label="Quick emojis"
+              >
+                <div className="emoji-picker-header">
+                  <span>War Room Emojis</span>
+                  <button
+                    type="button"
+                    className="emoji-close"
+                    onClick={() => setShowEmojiPicker(false)}
+                    aria-label="Close emoji picker"
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="emoji-grid">
+                  {QUICK_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      className="emoji-option"
+                      onClick={() => insertEmoji(emoji)}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {file && (
               <div className="file-preview">
                 <span className="file-name">
@@ -815,8 +1068,22 @@ const Chat = () => {
                 </button>
               </div>
             )}
+            {sendError && (
+              <div className="send-error" role="alert">
+                {sendError}
+              </div>
+            )}
             <div className="input-row">
-              <label className="file-label">
+              <button
+                type="button"
+                className={`emoji-button ${showEmojiPicker ? "active" : ""}`}
+                onClick={() => setShowEmojiPicker((v) => !v)}
+                title="Emojis"
+                aria-label="Open emoji picker"
+              >
+                <Smile size={18} />
+              </button>
+              <label className="file-label" title="Attach file">
                 <Paperclip size={18} />
                 <input
                   type="file"
@@ -825,19 +1092,22 @@ const Chat = () => {
                 />
               </label>
               <input
+                ref={inputRef}
                 type="text"
                 className="message-input"
                 placeholder={
-                  file ? "Add a message (optional)..." : "Type a message..."
+                  file ? "Add a message (optional)..." : "Send a strategy..."
                 }
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                onKeyPress={handleKeyPress}
+                onKeyDown={handleKeyDown}
               />
               <button
                 className="send-button"
                 onClick={sendMessage}
-                disabled={!message.trim() && !file}
+                disabled={(!message.trim() && !file) || isSending}
+                title="Send"
+                aria-label="Send message"
               >
                 <Send size={18} />
               </button>

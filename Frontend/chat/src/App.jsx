@@ -5,6 +5,7 @@ import AuthPage from "./LoginSignuPage.jsx";
 import HomePage from "./HomePage.jsx";
 import { useAuth } from "./useAuth.jsx";
 import { urlBase64ToUint8Array } from './utils/pushUtils';
+import { apiRequest } from './api/client.js';
 
 function App() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -26,12 +27,12 @@ function App() {
         console.log('Service worker registered');
 
         // Get VAPID public key from server
-        const resp = await fetch('https://brochat2.onrender.com/vapidPublicKey');
-        if (!resp.ok) {
+        const keyData = await apiRequest('/vapidPublicKey', { token: null });
+        const publicKey = keyData && keyData.publicKey;
+        if (!publicKey) {
           console.error('Failed to fetch VAPID public key');
           return;
         }
-        const { publicKey } = await resp.json();
 
         // Check if already subscribed
         let sub = await reg.pushManager.getSubscription();
@@ -47,13 +48,9 @@ function App() {
         }
 
         // Send subscription to server
-        await fetch('https://brochat2.onrender.com/subscribe', {
+        await apiRequest('/subscribe', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-          },
-          body: JSON.stringify({ subscription: sub })
+          body: { subscription: sub },
         });
         console.log('Subscription sent to server');
 
@@ -112,6 +109,11 @@ function App() {
       <Route
         path="/auth"
         element={isAuthenticated ? <Navigate to="/chat" /> : <AuthPage />}
+      />
+
+      <Route
+        path="/signup"
+        element={<Navigate to="/auth?mode=signup" replace />}
       />
 
       <Route

@@ -1,5 +1,6 @@
-import { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext, useCallback } from 'react';
 import { AuthContext } from './AuthProvider.jsx';
+import { apiRequest, setUnauthorizedHandler } from './api/client.js';
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
@@ -15,6 +16,20 @@ export const useAuthLogic = () => {
   const [user, setUser] = useState(null);
 
 
+  const clearAuth = useCallback(() => {
+    sessionStorage.removeItem('token');
+    sessionStorage.removeItem('user');
+    sessionStorage.removeItem('chatUser');
+    setIsAuthenticated(false);
+    setUser(null);
+  }, []);
+
+  // [IMPROVEMENT H4] Any 401 from an API call clears the session.
+  useEffect(() => {
+    setUnauthorizedHandler(clearAuth);
+    return () => setUnauthorizedHandler(null);
+  }, [clearAuth]);
+
   useEffect(() => {
     const checkAuth = async () => {
       const token = sessionStorage.getItem('token');
@@ -29,19 +44,16 @@ export const useAuthLogic = () => {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
 
-        const response = await fetch('https://brochat2.onrender.com/validate-token', {
+        const data = await apiRequest('/validate-token', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ token }),
+          body: { token },
+          token: null,
           signal: controller.signal,
         });
 
         clearTimeout(timeoutId);
-        const data = await response.json();
 
-        if (data.valid) {
+        if (data && data.valid) {
           setIsAuthenticated(true);
           setUser(data.user);
           sessionStorage.setItem('user', JSON.stringify(data.user));

@@ -1,10 +1,14 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "./useAuth.jsx";
+import { apiRequest } from "./api/client.js";
 import "./LoginSignup.css";
 
 export default function AuthPage() {
-  const [isLogin, setIsLogin] = useState(true);
+  const [searchParams] = useSearchParams();
+  const [isLogin, setIsLogin] = useState(
+    searchParams.get("mode") !== "signup",
+  );
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -18,24 +22,20 @@ export default function AuthPage() {
     setLoading(true);
     setError("");
 
-    const url = isLogin
-      ? "https://brochat2.onrender.com/login"
-      : "https://brochat2.onrender.com/signup";
+    const url = isLogin ? "/login" : "/signup";
 
     const payload = isLogin
       ? { email, password }
       : { username, email, password };
 
     try {
-      const res = await fetch(url, {
+      const data = await apiRequest(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: payload,
+        token: null,
       });
 
-      const data = await res.json();
-
-      if (data.token) {
+      if (data && data.token) {
         // Store data and navigate immediately
         login(data.token, data.user);
         sessionStorage.setItem("chatUser", data.user.username || email);
@@ -43,11 +43,10 @@ export default function AuthPage() {
         // Navigate immediately without waiting
         navigate("/chat", { replace: true });
       } else {
-        setError(data.message || "Authentication failed");
+        setError((data && data.message) || "Authentication failed");
       }
     } catch (error) {
-      console.error('Error during authentication:', error);
-      setError("Network error. Please try again.");
+      setError(error.message || "Network error. Please try again.");
     } finally {
       setLoading(false);
     }
